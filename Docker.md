@@ -2,6 +2,15 @@
 
 The image `shibbirweb/mcp-bitbucket-read-only` runs the same server with nothing else installed. It's built for Intel and Apple Silicon (`linux/amd64` and `linux/arm64`) and runs as the image's unprivileged `node` user.
 
+Every release pushes the same image to two registries, with the same tags:
+
+| Registry | Image |
+| --- | --- |
+| Docker Hub | `shibbirweb/mcp-bitbucket-read-only` (or `docker.io/shibbirweb/mcp-bitbucket-read-only`) |
+| GitHub Container Registry | `ghcr.io/shibbirweb/mcp-bitbucket-read-only` |
+
+Use whichever your network or company allows; the examples below use Docker Hub.
+
 | Tag | Gets |
 | --- | --- |
 | `latest` | The newest release |

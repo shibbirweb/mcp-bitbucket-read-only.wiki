@@ -6,7 +6,7 @@ Seven workflows in `.github/workflows/`. A release is cut from the Actions tab w
 | --- | --- | --- |
 | `release.yml` | Run workflow on `master` | Bumps the version, prepares `CHANGELOG.md`, runs the suite, commits `chore: release X.Y.Z`, creates tag `vX.Y.Z` and the GitHub release, then starts the three publish workflows and the Docker Hub description sync |
 | `ci.yml` | PR to `master`, push to `master` | Typecheck, build, the full suite (unit tests and integration tests against a local fake of the Bitbucket API), multi-arch image build, handshake smoke test, npm tarball install test. Also callable by other workflows |
-| `docker-publish.yml` | Started by `release.yml`, a GitHub release published by hand, manual | Runs `ci.yml` against the tag, then builds and pushes to Docker Hub |
+| `docker-publish.yml` | Started by `release.yml`, a GitHub release published by hand, manual | Runs `ci.yml` against the tag, then builds once and pushes to Docker Hub and the GitHub Container Registry |
 | `npm-publish.yml` | Started by `release.yml`, a GitHub release published by hand, manual | Runs `ci.yml` against the tag, then publishes the package to npm |
 | `mcp-registry-publish.yml` | Started by `release.yml`, a GitHub release published by hand, manual | Waits for both artifacts, then publishes `server.json` to the MCP Registry |
 | `wiki.yml` | Push to `master` touching `docs/wiki/**`, manual | Mirrors `docs/wiki/` into the GitHub wiki |
@@ -26,7 +26,7 @@ flowchart LR
     RUN --> REL["release.yml<br/>bump, CHANGELOG, tests,<br/>chore: release X.Y.Z,<br/>tag vX.Y.Z + GitHub release"]
     REL -->|"start on the tag"| VER["docker-publish.yml<br/>ci.yml + tag matches package.json"]
     REL -->|"start on the tag"| VERN["npm-publish.yml<br/>ci.yml + tag matches package.json"]
-    VER -->|"green"| PUSH["publish<br/>multi-arch to Docker Hub"]
+    VER -->|"green"| PUSH["publish multi-arch<br/>to Docker Hub + GHCR"]
     VER -->|"red"| STOP["nothing published"]
     VERN -->|"green"| PUSHN["publish<br/>package to npm"]
     VERN -->|"red"| STOP
@@ -86,6 +86,14 @@ The registry stores metadata only. It proves the entry belongs to us by reading 
 Both are checked against the **published** artifact, not the working tree, which is why the workflow waits for the npm version and the image tag to appear before publishing. The image annotation in particular only counts once an image carrying it is on Docker Hub, so adding that label never takes effect in the release it lands in; it takes effect in the next one.
 
 `server.json` is versioned in the repository and kept in step with `package.json` by `scripts/sync-version.mjs`, including the tag inside the `oci` identifier. CI additionally asserts that `server.json` and `package.json` still name the same package, because a rename is only rejected at publish time, which is after the npm version has become immutable.
+
+### GitHub Container Registry
+
+`docker-publish.yml` pushes to `ghcr.io/shibbirweb/mcp-bitbucket-read-only` with the job's own `GITHUB_TOKEN` (`packages: write`), so there is no secret to add. The image's `org.opencontainers.image.source` label links the package to this repository.
+
+**One step by hand, once:** a new container package can start out private. After the first release that pushes to GHCR, open the package (the repository's **Packages** panel, or your profile's **Packages** tab), **Package settings**, **Change visibility**, and make it **Public**. Until then, pulling it needs a GitHub login.
+
+Docker Hub stays the primary listing: `server.json` and the MCP Registry name the Docker Hub image.
 
 ### Initialise the wiki
 
@@ -159,13 +167,18 @@ Both publish workflows compare the release tag against `package.json` and fail i
 
 ### Tags produced
 
-A release of `v1.2.3` pushes:
+A release of `v1.2.3` pushes, to each registry:
 
 ```
 shibbirweb/mcp-bitbucket-read-only:1.2.3
 shibbirweb/mcp-bitbucket-read-only:1.2
 shibbirweb/mcp-bitbucket-read-only:1
 shibbirweb/mcp-bitbucket-read-only:latest
+
+ghcr.io/shibbirweb/mcp-bitbucket-read-only:1.2.3
+ghcr.io/shibbirweb/mcp-bitbucket-read-only:1.2
+ghcr.io/shibbirweb/mcp-bitbucket-read-only:1
+ghcr.io/shibbirweb/mcp-bitbucket-read-only:latest
 ```
 
 `latest` is skipped for pre-releases (the `prerelease` input of `release.yml`, or the box on a release published by hand), so a release candidate is never handed to every `latest` user.
